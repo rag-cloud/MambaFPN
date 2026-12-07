@@ -1,0 +1,39 @@
+# MambaFPN 模型配置 —— 改这个文件就能调整框架
+# 每层格式: [from, repeats, module, args]
+#   from:     输入层索引，-1 = 上一层，列表 = 多输入
+#   repeats:  重复次数（受 scales 的 depth_multiple 缩放）
+#   args:     模块自有参数，d_model/vocab_size/num_heads 等全局量自动注入
+
+# ---- 全局超参数 ----
+vocab_size: 32000        # 词表大小
+d_model: 512             # 隐藏维度（受 width_multiple 缩放）
+d_state: 16              # SSM 状态维度
+d_conv: 4                # 因果卷积核大小
+expand: 2                # Mamba 内部扩展比
+num_heads: 8             # 注意力头数
+max_len: 8192            # 最大序列长度（query bank / 位置编码容量）
+tie_embeddings: true     # 内容头与 Embedding 权重共享
+
+# ---- 模型缩放: [depth_multiple, width_multiple] ----
+scale: s                 # 选择 n / s / m / l / x，注释掉则不缩放
+scales:
+  n: [0.50, 0.25]
+  s: [0.75, 0.50]
+  m: [1.00, 0.75]
+  l: [1.00, 1.00]
+  x: [1.25, 1.50]
+
+# ---- Backbone: 多尺度 Mamba + 注意力下采样 ----
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, TokenEmbedding, []]           # 0  词嵌入 + 位置编码
+  - [-1, 2, MambaBlock, []]               # 1  P1 细粒度（局部语法）
+  - [-1, 1, AttentionDownsample, [0.5]]   # 2  L -> L/2
+  - [-1, 2, MambaBlock, []]               # 3  P2 中粒度（短语结构）
+  - [-1, 1, AttentionDownsample, [0.5]]   # 4  L/2 -> L/4
+  - [-1, 2, MambaBlock, []]               # 5  P3 粗粒度（全局语义）
+
+# ---- Head: FPN 融合 + 解耦头 ----
+head:
+  - [[1, 3, 5], 1, FPNNeck, []]           # 6  多尺度融合（args 加 true 启用 PAN 自底向上）
+  - [-1, 1, DecoupledHead, [2]]           # 7  内容头 + 结构头（2 类重要性）
