@@ -1,0 +1,14 @@
+# 数据集（体积大，自行从镜像下载）
+data/
+
+# 训练产出（checkpoint 体积大）
+runs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# 临时配置
+temp_cfg.yaml
